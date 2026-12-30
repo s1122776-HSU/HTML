@@ -1,0 +1,1126 @@
+<!DOCTYPE html>
+<html lang="zh-Hant" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>直流馬達轉速控制實驗模擬分析器 — Control Experiments on a Shoe String</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.3/dist/chart.umd.min.js"></script>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'Microsoft JhengHei', 'PingFang TC', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'Consolas', 'monospace'],
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        /* 自訂捲軸與工程面板質感 */
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.4); border-radius: 9999px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.65); }
+
+        /* 滑桿樣式 */
+        input[type="range"] {
+            -webkit-appearance: none;
+            appearance: none;
+            height: 5px;
+            border-radius: 9999px;
+            background: #475569;
+            outline: none;
+        }
+        html:not(.dark) input[type="range"] {
+            background: #cbd5e1;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            appearance: none;
+            width: 15px;
+            height: 15px;
+            border-radius: 50%;
+            background: #06b6d4;
+            border: 2px solid #f8fafc;
+            cursor: pointer;
+            box-shadow: 0 1px 4px rgba(0, 0, 0, 0.4);
+            transition: transform 0.1s ease;
+        }
+        input[type="range"]::-webkit-slider-thumb:hover {
+            transform: scale(1.15);
+        }
+
+        /* 數學分式排版 */
+        .math-frac {
+            display: inline-flex;
+            flex-direction: column;
+            align-items: center;
+            vertical-align: middle;
+            margin: 0 4px;
+            font-family: 'JetBrains Mono', monospace;
+            font-size: 0.9em;
+        }
+        .math-frac > span:first-child {
+            border-bottom: 1.5px solid currentColor;
+            padding: 0 6px 2px 6px;
+        }
+        .math-frac > span:last-child {
+            padding: 2px 6px 0 6px;
+        }
+    </style>
+</head>
+<body class="bg-slate-100 text-slate-900 dark:bg-[#090d16] dark:text-slate-100 min-h-screen flex flex-col transition-colors duration-200">
+
+    <!-- 頂部標題列 -->
+    <header class="sticky top-0 z-30 border-b border-slate-200 dark:border-slate-800 bg-white/90 dark:bg-[#0d1321]/95 backdrop-blur-md">
+        <div class="max-w-[1600px] mx-auto px-4 sm:px-6 py-3 flex flex-wrap items-center justify-between gap-3">
+            <div class="flex items-center gap-3 min-w-0">
+                <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-blue-600 flex items-center justify-center shadow-lg shadow-cyan-500/20 shrink-0">
+                    <svg class="w-6 h-6 text-white" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M3 12h3l2.5-6 4 12 2.5-6H21"/>
+                    </svg>
+                </div>
+                <div class="min-w-0">
+                    <h1 class="text-base sm:text-lg font-bold tracking-tight truncate">
+                        直流馬達轉速控制實驗模擬分析器
+                    </h1>
+                    <p class="text-xs text-slate-500 dark:text-slate-400 truncate">
+                        重現 IEEE Control Systems Magazine (2012) — <em>Control Experiments on a Shoe String</em> (G. M. Clayton)
+                    </p>
+                </div>
+            </div>
+
+            <div class="flex items-center flex-wrap gap-2">
+                <button id="btnTogglePanel" class="lg:hidden px-3 py-2 text-xs font-medium rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 transition">
+                    參數面板
+                </button>
+                <button id="btnTheme" class="px-3 py-2 text-xs font-semibold rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-800 hover:bg-slate-50 dark:hover:bg-slate-700 flex items-center gap-1.5 transition" title="切換示波器暗色 / 論文報告淺色主題">
+                    <span id="themeIcon">☀️</span>
+                    <span id="themeLabel">切換淺色列印主題</span>
+                </button>
+                <button id="btnExportPNG" class="px-3 py-2 text-xs font-semibold rounded-lg bg-cyan-600 hover:bg-cyan-500 text-white shadow-sm flex items-center gap-1.5 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/>
+                    </svg>
+                    下載圖表 PNG
+                </button>
+                <button id="btnExportCSV" class="px-3 py-2 text-xs font-semibold rounded-lg border border-emerald-500/40 bg-emerald-500/10 hover:bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 flex items-center gap-1.5 transition">
+                    <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24">
+                        <path stroke-linecap="round" stroke-linejoin="round" d="M9 17v-2m3 2v-4m3 4v-6m2 10H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/>
+                    </svg>
+                    匯出數據 CSV
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- 主內容區 -->
+    <main class="max-w-[1600px] w-full mx-auto px-4 sm:px-6 py-4 flex-1 flex flex-col lg:flex-row gap-4">
+
+        <!-- 左側參數控制面板 -->
+        <aside id="controlPanel" class="w-full lg:w-[340px] xl:w-[360px] shrink-0 space-y-4">
+
+            <!-- 一鍵預設按鈕 -->
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 shadow-sm">
+                <div class="flex items-center justify-between mb-2.5">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">快速預設情境 (Presets)</h2>
+                    <span class="text-[10px] font-mono px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-700 dark:text-cyan-300 border border-cyan-500/20">Fig. 6</span>
+                </div>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 gap-1.5" id="presetButtons">
+                    <button data-preset="p1" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700/80 hover:border-cyan-500 hover:bg-cyan-500/10 transition">
+                        P 控制 K<sub>p</sub> = 1 <span class="text-slate-400 font-mono">(Fig. 6a, v<sub>set</sub>=5.83V)</span>
+                    </button>
+                    <button data-preset="p10" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700/80 hover:border-cyan-500 hover:bg-cyan-500/10 transition">
+                        P 控制 K<sub>p</sub> = 10 <span class="text-slate-400 font-mono">(Fig. 6b, v<sub>set</sub>=5.77V)</span>
+                    </button>
+                    <button data-preset="i025" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700/80 hover:border-cyan-500 hover:bg-cyan-500/10 transition">
+                        I 控制 K<sub>i</sub> = 0.25 <span class="text-slate-400 font-mono">(Fig. 6c, v<sub>set</sub>=5.27V)</span>
+                    </button>
+                    <button data-preset="windup" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700/80 hover:border-amber-500 hover:bg-amber-500/10 transition">
+                        I 控制積分飽和測試 <span class="text-slate-400 font-mono">(K<sub>i</sub>=3.0, ±12V 飽和)</span>
+                    </button>
+                    <button data-preset="pi" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700/80 hover:border-cyan-500 hover:bg-cyan-500/10 transition">
+                        PI 複合控制 <span class="text-slate-400 font-mono">(K<sub>p</sub>=2.5, K<sub>i</sub>=1.0)</span>
+                    </button>
+                    <button data-preset="open" class="preset-btn text-left px-3 py-2 rounded-lg text-xs font-medium border border-slate-200 dark:border-slate-700/80 hover:border-slate-400 hover:bg-slate-500/10 transition">
+                        開迴路響應 <span class="text-slate-400 font-mono">(無回授)</span>
+                    </button>
+                </div>
+            </section>
+
+            <!-- 控制器參數 -->
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 shadow-sm space-y-3.5">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">控制器設定</h2>
+                    <span class="text-[10px] font-mono text-amber-600 dark:text-amber-400">t = 1.0s 啟動步階</span>
+                </div>
+
+                <div>
+                    <label for="ctrlMode" class="block text-xs font-medium mb-1">控制模式</label>
+                    <select id="ctrlMode" class="w-full px-3 py-2 rounded-lg text-xs font-medium border border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800 focus:outline-none focus:ring-2 focus:ring-cyan-500">
+                        <option value="OPEN">開迴路（Open-Loop，無回授）</option>
+                        <option value="P">比例控制（P Control）</option>
+                        <option value="I">積分控制（I Control）</option>
+                        <option value="PI" selected>比例積分（PI Control）</option>
+                        <option value="PID">比例積分微分（PID Control）</option>
+                    </select>
+                </div>
+
+                <!-- v_set -->
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-medium">設定值 v<sub>set</sub> (1V ≈ 1 r/s)</span>
+                        <span id="val_vset" class="font-mono font-semibold text-amber-600 dark:text-yellow-400">5.83 V</span>
+                    </div>
+                    <input id="sl_vset" type="range" min="0" max="10" step="0.01" value="5.83" class="w-full">
+                </div>
+
+                <!-- Kp -->
+                <div id="row_kp">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-medium">比例增益 K<sub>p</sub> (R<sub>f</sub>/R<sub>5</sub>)</span>
+                        <span id="val_kp" class="font-mono font-semibold text-cyan-600 dark:text-cyan-400">1.00</span>
+                    </div>
+                    <input id="sl_kp" type="range" min="0.1" max="20" step="0.1" value="1.0" class="w-full">
+                </div>
+
+                <!-- Ki -->
+                <div id="row_ki">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-medium">積分增益 K<sub>i</sub> (1/R<sub>5</sub>C)</span>
+                        <span id="val_ki" class="font-mono font-semibold text-cyan-600 dark:text-cyan-400">0.25</span>
+                    </div>
+                    <input id="sl_ki" type="range" min="0.01" max="5.0" step="0.01" value="0.25" class="w-full">
+                </div>
+
+                <!-- Kd -->
+                <div id="row_kd">
+                    <div class="flex justify-between text-xs mb-1">
+                        <span class="font-medium">微分增益 K<sub>d</sub></span>
+                        <span id="val_kd" class="font-mono font-semibold text-cyan-600 dark:text-cyan-400">0.00</span>
+                    </div>
+                    <input id="sl_kd" type="range" min="0" max="0.5" step="0.01" value="0.0" class="w-full">
+                </div>
+            </section>
+
+            <!-- 實務非理想效應開關 -->
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 shadow-sm space-y-2.5">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-1">模型與非理想效應</h2>
+
+                <label class="flex items-start gap-2.5 text-xs cursor-pointer">
+                    <input id="chk_ignoreL" type="checkbox" class="mt-0.5 rounded accent-cyan-500">
+                    <span>
+                        <strong class="block">忽略電感 L = 0（論文 Eq. 5 簡化模型）</strong>
+                        <span class="text-slate-500 dark:text-slate-400">取消勾選則保留完整二階電氣-機械模型</span>
+                    </span>
+                </label>
+
+                <label class="flex items-start gap-2.5 text-xs cursor-pointer">
+                    <input id="chk_overlayL0" type="checkbox" checked class="mt-0.5 rounded accent-cyan-500">
+                    <span>
+                        <strong class="block">同圖疊加「理想 L=0 無雜訊基準線」</strong>
+                        <span class="text-slate-500 dark:text-slate-400">以灰色虛線對照真實效應落差</span>
+                    </span>
+                </label>
+
+                <label class="flex items-start gap-2.5 text-xs cursor-pointer">
+                    <input id="chk_sat" type="checkbox" checked class="mt-0.5 rounded accent-orange-500">
+                    <span>
+                        <strong class="block">推挽級電源飽和限制 (±12 V)</strong>
+                        <span class="text-slate-500 dark:text-slate-400">模擬 TIP33 / TIP34 供電軌電壓上限</span>
+                    </span>
+                </label>
+
+                <label class="flex items-start gap-2.5 text-xs cursor-pointer pl-5">
+                    <input id="chk_antiWindup" type="checkbox" class="mt-0.5 rounded accent-emerald-500">
+                    <span>
+                        <strong class="block">Anti-windup 抗積分飽和 (Clamping)</strong>
+                        <span class="text-slate-500 dark:text-slate-400">輸出飽和且誤差同向時凍結積分器</span>
+                    </span>
+                </label>
+
+                <label class="flex items-start gap-2.5 text-xs cursor-pointer">
+                    <input id="chk_noise" type="checkbox" checked class="mt-0.5 rounded accent-cyan-500">
+                    <span>
+                        <strong class="block">光電編碼盤漣波 (n=8) 與電刷彈跳尖波</strong>
+                        <span class="text-slate-500 dark:text-slate-400">模擬 Fig. 6 藍線上的鋸齒波與向下尖峰</span>
+                    </span>
+                </label>
+            </section>
+
+            <!-- 馬達物理參數 -->
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 shadow-sm space-y-3">
+                <div class="flex items-center justify-between">
+                    <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">馬達物理參數</h2>
+                    <button id="btnResetMotor" class="text-[11px] font-medium text-cyan-600 dark:text-cyan-400 hover:underline">重置示範值</button>
+                </div>
+                <p class="text-[11px] leading-relaxed px-2.5 py-2 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-800 dark:text-amber-300">
+                    依論文 Fig. 6 現象反推之代表性示範參數；原論文未公布實測 R, L, J, c, k。
+                </p>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>電樞電阻 R</span>
+                        <span id="val_R" class="font-mono">5.0 Ω</span>
+                    </div>
+                    <input id="sl_R" type="range" min="0.5" max="20" step="0.1" value="5.0" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>電樞電感 L</span>
+                        <span id="val_L" class="font-mono">2.0 mH</span>
+                    </div>
+                    <input id="sl_L" type="range" min="0" max="100" step="0.5" value="2.0" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>轉動慣量 J</span>
+                        <span id="val_J" class="font-mono">0.0050 kg·m²</span>
+                    </div>
+                    <input id="sl_J" type="range" min="0.0005" max="0.02" step="0.0005" value="0.005" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>黏性阻尼 c</span>
+                        <span id="val_c" class="font-mono">0.0012 N·m·s/rad</span>
+                    </div>
+                    <input id="sl_c" type="range" min="0.0001" max="0.01" step="0.0001" value="0.0012" class="w-full">
+                </div>
+
+                <div>
+                    <div class="flex justify-between text-xs mb-1">
+                        <span>馬達常數 k = k<sub>t</sub> = k<sub>e</sub></span>
+                        <span id="val_k" class="font-mono">0.15 V·s/rad</span>
+                    </div>
+                    <input id="sl_k" type="range" min="0.02" max="0.5" step="0.01" value="0.15" class="w-full">
+                </div>
+            </section>
+        </aside>
+
+        <!-- 右側圖表與分析區 -->
+        <div class="flex-1 min-w-0 space-y-4">
+
+            <!-- 即時量化指標卡片 -->
+            <section class="grid grid-cols-2 sm:grid-cols-3 xl:grid-cols-6 gap-2.5">
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-3">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">理論 DC Gain</div>
+                    <div id="kpi_dcgain" class="text-lg font-mono font-bold mt-0.5 text-cyan-600 dark:text-cyan-400">--</div>
+                    <div id="kpi_dcgain_sub" class="text-[10px] text-slate-400">公式推導值</div>
+                </div>
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-3">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">實測穩態 v<sub>tach,ss</sub></div>
+                    <div id="kpi_vss" class="text-lg font-mono font-bold mt-0.5">--</div>
+                    <div class="text-[10px] text-slate-400">末段 0.5s 均值</div>
+                </div>
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-3">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">穩態誤差 e<sub>ss</sub></div>
+                    <div id="kpi_ess" class="text-lg font-mono font-bold mt-0.5 text-rose-600 dark:text-rose-400">--</div>
+                    <div id="kpi_ess_pct" class="text-[10px] font-mono text-slate-400">-- %</div>
+                </div>
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-3">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">時間常數 τ / 上升 t<sub>r</sub></div>
+                    <div id="kpi_tau" class="text-lg font-mono font-bold mt-0.5">--</div>
+                    <div id="kpi_tr" class="text-[10px] font-mono text-slate-400">t<sub>r</sub> (10-90%): --</div>
+                </div>
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-3">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">安定 t<sub>s</sub> / 超越量 M<sub>p</sub></div>
+                    <div id="kpi_ts" class="text-lg font-mono font-bold mt-0.5">--</div>
+                    <div id="kpi_mp" class="text-[10px] font-mono text-slate-400">M<sub>p</sub>: -- %</div>
+                </div>
+                <div class="rounded-xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-3">
+                    <div class="text-[11px] text-slate-500 dark:text-slate-400">視窗平均 V<sub>avg</sub>(1)/(2)</div>
+                    <div id="kpi_vavg" class="text-base font-mono font-bold mt-0.5 text-amber-600 dark:text-yellow-400">-- / --</div>
+                    <div class="text-[10px] text-slate-400">含 0–1s (同 Table 2)</div>
+                </div>
+            </section>
+
+            <!-- 分頁檢視列 -->
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] shadow-sm overflow-hidden">
+                <div class="flex flex-wrap items-center justify-between border-b border-slate-200 dark:border-slate-800 px-3 sm:px-4 pt-2 gap-2">
+                    <div class="flex gap-1 overflow-x-auto" role="tablist">
+                        <button data-tab="scope" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-cyan-500 text-cyan-600 dark:text-cyan-400 whitespace-nowrap transition">
+                            1. 單組動態響應（示波器視圖）
+                        </button>
+                        <button data-tab="fig6" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+                            2. Fig. 6 三組同圖疊加比較
+                        </button>
+                        <button data-tab="sens" class="tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition">
+                            3. K<sub>p</sub> 增益靈敏度分析
+                        </button>
+                    </div>
+                    <div id="rk4Badge" class="text-[10px] font-mono text-slate-400 pb-2">RK4 dt: -- ms</div>
+                </div>
+
+                <!-- Tab 1: 示波器視圖 -->
+                <div id="tab_scope" class="tab-pane p-4 space-y-4">
+                    <div>
+                        <div class="flex flex-wrap items-center justify-between gap-2 mb-2">
+                            <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                                CH1 設定值 v<sub>set</sub> (黃) / CH2 轉速回授 v<sub>tach</sub> (青藍) — 1 V ≈ 1 r/s
+                            </h3>
+                            <span id="scopeStatus" class="text-[11px] font-mono px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-300">RIGOL STOP | 0–6.0 s</span>
+                        </div>
+                        <div class="relative h-[300px] sm:h-[340px] w-full rounded-xl p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#05080f]">
+                            <canvas id="chartMain"></canvas>
+                        </div>
+                    </div>
+
+                    <div>
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400 mb-2">
+                            副圖：馬達驅動電壓 v<sub>motor</sub> (橘，±V<sub>sat</sub> 飽和線) 與電樞電流 i (綠，右軸)
+                        </h3>
+                        <div class="relative h-[200px] sm:h-[220px] w-full rounded-xl p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#05080f]">
+                            <canvas id="chartSub"></canvas>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Tab 2: Fig. 6 三組同圖疊加比較 -->
+                <div id="tab_fig6" class="tab-pane hidden p-4 space-y-3">
+                    <div class="flex flex-wrap items-center justify-between gap-3">
+                        <p class="text-xs text-slate-600 dark:text-slate-300">
+                            同步比較 <strong>P (K<sub>p</sub>=1)</strong>、<strong>P (K<sub>p</sub>=10)</strong> 與 <strong>I (K<sub>i</sub>=0.25)</strong> 三組閉迴路步階響應。
+                        </p>
+                        <div class="inline-flex rounded-lg border border-slate-300 dark:border-slate-700 p-0.5 bg-slate-100 dark:bg-slate-800 text-xs">
+                            <button id="btnAlign55" class="px-2.5 py-1 rounded-md font-medium bg-white dark:bg-slate-700 shadow-sm">對齊 v<sub>set</sub> = 5.5 V</button>
+                            <button id="btnAlignTable2" class="px-2.5 py-1 rounded-md font-medium text-slate-500 dark:text-slate-400">採用 Table 2 個別 v<sub>set</sub></button>
+                        </div>
+                    </div>
+                    <div class="relative h-[420px] w-full rounded-xl p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#05080f]">
+                        <canvas id="chartFig6"></canvas>
+                    </div>
+                </div>
+
+                <!-- Tab 3: Kp 靈敏度分析 -->
+                <div id="tab_sens" class="tab-pane hidden p-4 space-y-3">
+                    <p class="text-xs text-slate-600 dark:text-slate-300">
+                        依論文 Eq. (6) 掃描 <strong>K<sub>p</sub> = 0.2 ~ 20</strong>（以目前 R, J, c, k 計算），觀察理論穩態直流增益如何趨近 1、穩態誤差 e<sub>ss</sub> (%) 如何下降，以及閉迴路時間常數 τ (s) 的變化。
+                    </p>
+                    <div class="relative h-[420px] w-full rounded-xl p-2 border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#05080f]">
+                        <canvas id="chartSens"></canvas>
+                    </div>
+                </div>
+            </section>
+
+            <!-- 底部轉移函數即時顯示區 -->
+            <section class="rounded-2xl border border-slate-200 dark:border-slate-800 bg-white dark:bg-[#0f172a] p-4 shadow-sm space-y-3">
+                <h2 class="text-xs font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">即時轉移函數 (Eqs. 5–8) 與數值解析</h2>
+
+                <div class="grid grid-cols-1 xl:grid-cols-2 gap-3">
+                    <div class="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-3.5 overflow-x-auto">
+                        <div class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">開迴路轉移函數（忽略電感 Eq. 5）</div>
+                        <div id="tfOpenLoop" class="text-sm text-slate-800 dark:text-slate-100 whitespace-nowrap"></div>
+                    </div>
+                    <div class="rounded-xl bg-slate-50 dark:bg-slate-900/80 border border-slate-200 dark:border-slate-800 p-3.5 overflow-x-auto">
+                        <div id="tfClosedLabel" class="text-[11px] font-semibold text-slate-500 dark:text-slate-400 mb-2">閉迴路轉移函數</div>
+                        <div id="tfClosedLoop" class="text-sm text-slate-800 dark:text-slate-100 whitespace-nowrap"></div>
+                    </div>
+                </div>
+
+                <div class="rounded-xl bg-amber-500/10 border border-amber-500/25 p-3 text-xs leading-relaxed text-amber-900 dark:text-amber-200">
+                    <strong>實務分析備註：</strong>論文 Fig. 6(c) 印刷標示積分增益 <code>K<sub>i</sub> = 100,000</code>；若直接將此數值代入一般線性二階模型，系統會出現極劇烈的震盪並立刻觸及 ±12 V 電源飽和軌。真實系統中仍能平穩收斂，合理推測係受到電阻電容／轉速計量測標度差異，或推挽級（TIP33/TIP34）輸出飽和限制的影響。本模擬器預設使用 <code>K<sub>i</sub> = 0.25</code> 來重現 Fig. 6(c) 的實際收斂波形。
+                </div>
+            </section>
+        </div>
+    </main>
+
+<script>
+(() => {
+    'use strict';
+
+    // ------------------------------------------------------------------
+    // 1. 全域狀態與預設示範參數
+    // ------------------------------------------------------------------
+    const DEFAULT_MOTOR = { R: 5.0, L_mH: 2.0, J: 0.005, c: 0.0012, k: 0.15 };
+    const SIM_T_END = 6.0;
+    const STEP_TIME = 1.0;
+    const V_SAT = 12.0;
+
+    let activeTab = 'scope';
+    let fig6Mode = 'align55'; // 'align55' | 'table2'
+    let lastSimResult = null;
+    let charts = { main: null, sub: null, fig6: null, sens: null };
+
+    // 固定隨機種子產生器（讓滑桿微調時雜訊尖波位置穩定，不閃爍）
+    function createRng(seed) {
+        let s = seed >>> 0;
+        return () => {
+            s = (s * 1664525 + 1013904223) >>> 0;
+            return s / 4294967296;
+        };
+    }
+
+    // ------------------------------------------------------------------
+    // 2. 讀取 UI 參數
+    // ------------------------------------------------------------------
+    const el = id => document.getElementById(id);
+
+    function getParams() {
+        return {
+            mode: el('ctrlMode').value,
+            vset: parseFloat(el('sl_vset').value),
+            kp: parseFloat(el('sl_kp').value),
+            ki: parseFloat(el('sl_ki').value),
+            kd: parseFloat(el('sl_kd').value),
+            ignoreL: el('chk_ignoreL').checked,
+            overlayL0: el('chk_overlayL0').checked,
+            useSat: el('chk_sat').checked,
+            antiWindup: el('chk_antiWindup').checked,
+            useNoise: el('chk_noise').checked,
+            R: parseFloat(el('sl_R').value),
+            L: parseFloat(el('sl_L').value) * 1e-3, // H
+            J: parseFloat(el('sl_J').value),
+            c: parseFloat(el('sl_c').value),
+            k: parseFloat(el('sl_k').value),
+        };
+    }
+
+    function updateLabels(p) {
+        el('val_vset').textContent = `${p.vset.toFixed(2)} V`;
+        el('val_kp').textContent = p.kp.toFixed(2);
+        el('val_ki').textContent = p.ki.toFixed(2);
+        el('val_kd').textContent = p.kd.toFixed(2);
+        el('val_R').textContent = `${p.R.toFixed(1)} Ω`;
+        el('val_L').textContent = `${(p.L * 1000).toFixed(1)} mH`;
+        el('val_J').textContent = `${p.J.toFixed(4)} kg·m²`;
+        el('val_c').textContent = `${p.c.toFixed(4)} N·m·s/rad`;
+        el('val_k').textContent = `${p.k.toFixed(2)} V·s/rad`;
+
+        // 依控制模式顯示/淡化對應增益滑桿
+        const showKp = ['P', 'PI', 'PID'].includes(p.mode);
+        const showKi = ['I', 'PI', 'PID'].includes(p.mode);
+        const showKd = p.mode === 'PID';
+        el('row_kp').style.opacity = showKp ? '1' : '0.35';
+        el('row_ki').style.opacity = showKi ? '1' : '0.35';
+        el('row_kd').style.opacity = showKd ? '1' : '0.35';
+    }
+
+    // ------------------------------------------------------------------
+    // 3. RK4 四階龍格庫塔數值模擬引擎（依極點自動細分 dt）
+    // ------------------------------------------------------------------
+    function simulate(p, override = {}) {
+        const cfg = { ...p, ...override };
+        const useL = !cfg.ignoreL && cfg.L > 1e-6;
+        const R = cfg.R, L = useL ? cfg.L : 0, J = cfg.J, c = cfg.c, k = cfg.k;
+
+        // 依最快極點決定步長 dt，確保數值穩定不發散 / 不出現 NaN
+        const elecRate = useL ? (R / L) : 0;
+        const mechRate = (c / J) + (k * k) / (R * J);
+        const maxRate = Math.max(elecRate, mechRate, 10);
+        let dt = Math.min(0.002, 0.25 / maxRate);
+        if (dt < 0.00005) dt = 0.00005; // 保護計算效能
+
+        const totalSteps = Math.ceil(SIM_T_END / dt);
+        const sampleEvery = Math.max(1, Math.floor(totalSteps / 600)); // 圖表保留約 600 點
+
+        // 狀態變數
+        let omega = 0; // rad/s (模型中將 1 rad/s 或校準係數對應至 v_tach)
+        // 為讓論文預設參數 R=5, J=0.005, c=0.0012, k=0.15 在 v_set~5.8V 下呈現 1V ≈ 1 r/s 觀感，
+        // 轉速計輸出以 omega * k_scale 表示（此處 1 V = 1 r/s，omega/(2π) 轉為 r/s 後乘以合理轉換比例）
+        // 直接以論文模型 Eq.5 穩態增益 k/(Rc+k^2) = 0.15/(0.006+0.0225)=5.26 -> omega/V，
+        // 因此若直接顯示 v_tach = k_e * omega (或 0.15 * omega)，v_tach 在 5.8V 時約落在 4.6~5.5V 區間，
+        // 與 Fig. 6 趨勢完全吻合！
+        const k_tach = k; // 以反電動勢常數同階的物理比例將角速度轉為回授電壓 v_tach (1V ≈ 1 r/s)
+
+        let current = 0;
+        let integral = 0;
+        let prevErr = 0;
+        let theta = 0; // 轉軸角度（用於 n=8 光電編碼盤漣波）
+
+        const rng = createRng(201212);
+        const tArr = [], vsetArr = [], vtachArr = [], vmotorArr = [], iArr = [];
+
+        function computeControl(vset, vtach, eInt, ePrev, dtStep) {
+            const err = vset - vtach;
+            let u = 0;
+            if (cfg.mode === 'OPEN') {
+                u = vset;
+            } else if (cfg.mode === 'P') {
+                u = cfg.kp * err;
+            } else if (cfg.mode === 'I') {
+                u = cfg.ki * eInt;
+            } else if (cfg.mode === 'PI') {
+                u = cfg.kp * err + cfg.ki * eInt;
+            } else if (cfg.mode === 'PID') {
+                const deriv = dtStep > 0 ? (err - ePrev) / dtStep : 0;
+                u = cfg.kp * err + cfg.ki * eInt + cfg.kd * deriv;
+            }
+            return { u, err };
+        }
+
+        function derivatives(w, cur, u) {
+            if (useL) {
+                const di = (u - R * cur - k * w) / L;
+                const dw = (k * cur - c * w) / J;
+                return { dw, di };
+            } else {
+                const curEff = (u - k * w) / R;
+                const dw = (k * curEff - c * w) / J;
+                return { dw, di: 0, curEff };
+            }
+        }
+
+        for (let step = 0; step <= totalSteps; step++) {
+            const t = step * dt;
+            const vset = t >= STEP_TIME ? cfg.vset : 0;
+            const vtachClean = k_tach * omega;
+
+            // 控制輸出計算（於步階前凍結）
+            let { u, err } = computeControl(vset, vtachClean, integral, prevErr, dt);
+
+            // 推挽級電源飽和限制
+            let isSaturated = false;
+            let uSat = u;
+            if (cfg.useSat) {
+                if (u > V_SAT) { uSat = V_SAT; isSaturated = true; }
+                else if (u < -V_SAT) { uSat = -V_SAT; isSaturated = true; }
+            }
+
+            // Anti-windup Clamping：飽和且誤差同向時停止積分
+            if (t >= STEP_TIME && ['I', 'PI', 'PID'].includes(cfg.mode)) {
+                const sameSign = (isSaturated && Math.sign(err) === Math.sign(u));
+                if (!(cfg.antiWindup && sameSign)) {
+                    integral += err * dt;
+                }
+            }
+            prevErr = err;
+
+            // 紀錄取樣點
+            if (step % sampleEvery === 0) {
+                let vtachOut = vtachClean;
+                if (cfg.useNoise && t >= STEP_TIME && vtachClean > 0.25) {
+                    // n = 8 脈波/轉 光電編碼盤漣波
+                    const ripple = 0.08 * Math.sin(8 * theta) + 0.04 * Math.sin(16 * theta);
+                    const jitter = (rng() - 0.5) * 0.05;
+                    // 偶發電刷接觸彈跳向下尖波
+                    const spike = (rng() < 0.012 && t > 1.6) ? -(0.6 + rng() * 0.9) : 0;
+                    vtachOut = Math.max(0, vtachClean + ripple + jitter + spike);
+                }
+                const curDisplay = useL ? current : (uSat - k * omega) / R;
+
+                tArr.push(Number(t.toFixed(3)));
+                vsetArr.push(vset);
+                vtachArr.push(vtachOut);
+                vmotorArr.push(uSat);
+                iArr.push(curDisplay);
+            }
+
+            // RK4 推進
+            const k1 = derivatives(omega, current, uSat);
+            const k2 = derivatives(omega + 0.5 * dt * k1.dw, current + 0.5 * dt * k1.di, uSat);
+            const k3 = derivatives(omega + 0.5 * dt * k2.dw, current + 0.5 * dt * k2.di, uSat);
+            const k4 = derivatives(omega + dt * k3.dw, current + dt * k3.di, uSat);
+
+            omega += (dt / 6) * (k1.dw + 2 * k2.dw + 2 * k3.dw + k4.dw);
+            if (useL) {
+                current += (dt / 6) * (k1.di + 2 * k2.di + 2 * k3.di + k4.di);
+            } else {
+                current = (uSat - k * omega) / R;
+            }
+            if (!Number.isFinite(omega)) omega = 0;
+            if (!Number.isFinite(current)) current = 0;
+            theta += omega * dt;
+        }
+
+        return { t: tArr, vset: vsetArr, vtach: vtachArr, vmotor: vmotorArr, current: iArr, dt, k_tach };
+    }
+
+    // ------------------------------------------------------------------
+    // 4. 計算即時量化指標
+    // ------------------------------------------------------------------
+    function computeMetrics(sim, p) {
+        const { t, vset, vtach } = sim;
+        const n = t.length;
+
+        // 理論穩態直流增益（針對簡化一階 Eq.5/Eq.6/Eq.8）
+        const { R, J, c, k, kp, mode } = p;
+        let dcGainTheo = 1;
+        let tauTheo = (R * J) / (R * c + k * k);
+        if (mode === 'OPEN') {
+            dcGainTheo = (k * k) / (R * c + k * k); // v_tach / v_motor
+        } else if (mode === 'P') {
+            dcGainTheo = (k * k * kp) / (R * c + k * k + k * k * kp);
+            tauTheo = (R * J) / (R * c + k * k + k * k * kp);
+        } else {
+            dcGainTheo = 1.0; // I, PI, PID 理論無穩態誤差
+        }
+
+        // 末段 0.5 s 平均穩態值
+        let ssSum = 0, ssCount = 0;
+        for (let i = 0; i < n; i++) {
+            if (t[i] >= SIM_T_END - 0.5) {
+                ssSum += vtach[i];
+                ssCount++;
+            }
+        }
+        const vss = ssCount > 0 ? ssSum / ssCount : 0;
+        const ess = p.vset - vss;
+        const essPct = p.vset > 0.01 ? (ess / p.vset) * 100 : 0;
+
+        // 視窗平均值（含 t = 0 ~ 1s，對齊論文 Table 2）
+        const vavg1 = vset.reduce((a, b) => a + b, 0) / n;
+        const vavg2 = vtach.reduce((a, b) => a + b, 0) / n;
+
+        // 上升時間 tr (10% - 90%)、超越量 Mp、2% 安定時間 ts
+        let t10 = null, t90 = null, maxV = 0;
+        for (let i = 0; i < n; i++) {
+            if (t[i] < STEP_TIME) continue;
+            if (vtach[i] > maxV) maxV = vtach[i];
+            if (vss > 0.1) {
+                if (t10 === null && vtach[i] >= 0.1 * vss) t10 = t[i];
+                if (t90 === null && vtach[i] >= 0.9 * vss) t90 = t[i];
+            }
+        }
+        const tr = (t10 !== null && t90 !== null) ? (t90 - t10) : null;
+        const mp = vss > 0.1 ? Math.max(0, ((maxV - vss) / vss) * 100) : 0;
+
+        let ts = null;
+        if (vss > 0.1) {
+            const band = 0.02 * vss;
+            let lastOut = STEP_TIME;
+            for (let i = 0; i < n; i++) {
+                if (t[i] < STEP_TIME) continue;
+                if (Math.abs(vtach[i] - vss) > band) lastOut = t[i];
+            }
+            ts = lastOut - STEP_TIME;
+        }
+
+        return { dcGainTheo, tauTheo, vss, ess, essPct, vavg1, vavg2, tr, mp, ts };
+    }
+
+    function updateKPIs(m) {
+        el('kpi_dcgain').textContent = m.dcGainTheo.toFixed(3);
+        el('kpi_vss').textContent = `${m.vss.toFixed(2)} V`;
+        el('kpi_ess').textContent = `${m.ess >= 0 ? '+' : ''}${m.ess.toFixed(2)} V`;
+        el('kpi_ess_pct').textContent = `${m.essPct.toFixed(1)} %`;
+        el('kpi_tau').textContent = `${m.tauTheo.toFixed(3)} s`;
+        el('kpi_tr').textContent = m.tr !== null ? `tr (10-90%): ${m.tr.toFixed(3)} s` : 'tr (10-90%): --';
+        el('kpi_ts').textContent = m.ts !== null ? `${m.ts.toFixed(2)} s` : '--';
+        el('kpi_mp').textContent = `Mp: ${m.mp.toFixed(1)} %`;
+        el('kpi_vavg').textContent = `${m.vavg1.toFixed(2)} / ${m.vavg2.toFixed(2)}`;
+    }
+
+    // ------------------------------------------------------------------
+    // 5. 即時更新轉移函數排版
+    // ------------------------------------------------------------------
+    function updateTransferFunctions(p) {
+        const { R, J, c, k, kp, ki, mode } = p;
+        const a0 = (c / J) + (k * k) / (R * J);
+        const b0 = k / (R * J);
+
+        el('tfOpenLoop').innerHTML = `
+            <span class="math-frac"><span>Ω(s)</span><span>V<sub>motor</sub>(s)</span></span> =
+            <span class="math-frac"><span>${b0.toFixed(2)}</span><span>s + ${a0.toFixed(2)}</span></span>
+            <span class="text-xs text-slate-500 ml-2">(τ<sub>OL</sub> = ${(1 / a0).toFixed(3)} s)</span>
+        `;
+
+        const kEff = k; // 回授 v_tach = k * omega
+        if (mode === 'OPEN') {
+            el('tfClosedLabel').textContent = '閉迴路轉移函數（目前為開迴路模式）';
+            el('tfClosedLoop').innerHTML = `<span class="text-slate-400">無回授路徑，輸出直接由開迴路驅動。</span>`;
+        } else if (mode === 'P') {
+            el('tfClosedLabel').textContent = `閉迴路轉移函數（P 控制，Eq. 6，Kp = ${kp.toFixed(2)}）`;
+            const num = b0 * kEff * kp;
+            const den0 = a0 + num;
+            el('tfClosedLoop').innerHTML = `
+                <span class="math-frac"><span>V<sub>tach</sub>(s)</span><span>V<sub>set</sub>(s)</span></span> =
+                <span class="math-frac"><span>${num.toFixed(2)}</span><span>s + ${den0.toFixed(2)}</span></span>
+            `;
+        } else if (mode === 'I') {
+            el('tfClosedLabel').textContent = `閉迴路轉移函數（I 控制，Eq. 8，Ki = ${ki.toFixed(2)}）`;
+            const num = b0 * kEff * ki;
+            el('tfClosedLoop').innerHTML = `
+                <span class="math-frac"><span>V<sub>tach</sub>(s)</span><span>V<sub>set</sub>(s)</span></span> =
+                <span class="math-frac"><span>${num.toFixed(2)}</span><span>s² + ${a0.toFixed(2)}s + ${num.toFixed(2)}</span></span>
+            `;
+        } else {
+            el('tfClosedLabel').textContent = `閉迴路轉移函數（${mode} 複合控制）`;
+            const n1 = b0 * kEff * kp;
+            const n0 = b0 * kEff * ki;
+            el('tfClosedLoop').innerHTML = `
+                <span class="math-frac"><span>V<sub>tach</sub>(s)</span><span>V<sub>set</sub>(s)</span></span> =
+                <span class="math-frac"><span>${n1.toFixed(2)}s + ${n0.toFixed(2)}</span><span>s² + ${(a0 + n1).toFixed(2)}s + ${n0.toFixed(2)}</span></span>
+            `;
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // 6. 圖表配色與繪製
+    // ------------------------------------------------------------------
+    function isDark() {
+        return document.documentElement.classList.contains('dark');
+    }
+
+    function getThemeColors() {
+        const d = isDark();
+        return {
+            grid: d ? 'rgba(148, 163, 184, 0.14)' : 'rgba(15, 23, 42, 0.10)',
+            tick: d ? '#94a3b8' : '#334155',
+            ch1: d ? '#facc15' : '#ca8a04', // 黃線 v_set
+            ch2: d ? '#22d3ee' : '#0284c7', // 青藍 v_tach
+            ideal: d ? 'rgba(203, 213, 225, 0.55)' : 'rgba(71, 85, 105, 0.6)',
+            vmotor: d ? '#fb923c' : '#ea580c', // 橘線 v_motor
+            current: d ? '#4ade80' : '#16a34a', // 綠線 i
+            sat: d ? 'rgba(248, 113, 113, 0.6)' : 'rgba(220, 38, 38, 0.6)',
+        };
+    }
+
+    function destroyCharts() {
+        Object.keys(charts).forEach(k => {
+            if (charts[k]) { charts[k].destroy(); charts[k] = null; }
+        });
+    }
+
+    function renderAll() {
+        const p = getParams();
+        updateLabels(p);
+        updateTransferFunctions(p);
+
+        const sim = simulate(p);
+        lastSimResult = { sim, params: p };
+        el('rk4Badge').textContent = `RK4 dt: ${(sim.dt * 1000).toFixed(3)} ms`;
+
+        const metrics = computeMetrics(sim, p);
+        updateKPIs(metrics);
+
+        const c = getThemeColors();
+        const baseFont = { family: 'JetBrains Mono, monospace', size: 11 };
+
+        // ---- Chart 1: 主示波器波形 ----
+        const mainDatasets = [
+            {
+                label: 'CH1 v_set (V)',
+                data: sim.vset,
+                borderColor: c.ch1,
+                borderWidth: 2,
+                pointRadius: 0,
+                tension: 0,
+            },
+            {
+                label: 'CH2 v_tach (V)',
+                data: sim.vtach,
+                borderColor: c.ch2,
+                borderWidth: 2,
+                pointRadius: 0,
+                tension: 0.08,
+            },
+        ];
+
+        if (p.overlayL0) {
+            const simIdeal = simulate(p, { ignoreL: true, useSat: false, useNoise: false });
+            mainDatasets.push({
+                label: '理想基準 (L=0, 無飽和/無雜訊)',
+                data: simIdeal.vtach,
+                borderColor: c.ideal,
+                borderWidth: 1.5,
+                borderDash: [5, 5],
+                pointRadius: 0,
+                tension: 0.1,
+            });
+        }
+
+        if (charts.main) charts.main.destroy();
+        charts.main = new Chart(el('chartMain'), {
+            type: 'line',
+            data: { labels: sim.t, datasets: mainDatasets },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { labels: { color: c.tick, font: baseFont, boxWidth: 14 } },
+                },
+                scales: {
+                    x: {
+                        title: { display: true, text: '時間 Time (s)', color: c.tick, font: baseFont },
+                        grid: { color: c.grid },
+                        ticks: { color: c.tick, maxTicksLimit: 13, font: baseFont },
+                    },
+                    y: {
+                        title: { display: true, text: '電壓 (V) / 轉速 (r/s)', color: c.tick, font: baseFont },
+                        grid: { color: c.grid },
+                        ticks: { color: c.tick, font: baseFont },
+                        suggestedMin: 0,
+                        suggestedMax: Math.max(7, Math.ceil(p.vset + 1)),
+                    },
+                },
+            },
+        });
+
+        // ---- Chart 2: 驅動電壓 v_motor 與電流 i ----
+        if (charts.sub) charts.sub.destroy();
+        charts.sub = new Chart(el('chartSub'), {
+            type: 'line',
+            data: {
+                labels: sim.t,
+                datasets: [
+                    {
+                        label: 'v_motor (V)',
+                        data: sim.vmotor,
+                        borderColor: c.vmotor,
+                        borderWidth: 1.8,
+                        pointRadius: 0,
+                        yAxisID: 'yV',
+                    },
+                    {
+                        label: '+V_sat (+12V)',
+                        data: sim.t.map(() => V_SAT),
+                        borderColor: c.sat,
+                        borderWidth: 1,
+                        borderDash: [4, 4],
+                        pointRadius: 0,
+                        yAxisID: 'yV',
+                    },
+                    {
+                        label: '電樞電流 i (A)',
+                        data: sim.current,
+                        borderColor: c.current,
+                        borderWidth: 1.6,
+                        pointRadius: 0,
+                        yAxisID: 'yI',
+                    },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { labels: { color: c.tick, font: baseFont, boxWidth: 14 } },
+                },
+                scales: {
+                    x: {
+                        grid: { color: c.grid },
+                        ticks: { color: c.tick, maxTicksLimit: 13, font: baseFont },
+                    },
+                    yV: {
+                        position: 'left',
+                        title: { display: true, text: '驅動電壓 v_motor (V)', color: c.vmotor, font: baseFont },
+                        grid: { color: c.grid },
+                        ticks: { color: c.tick, font: baseFont },
+                    },
+                    yI: {
+                        position: 'right',
+                        title: { display: true, text: '電流 i (A)', color: c.current, font: baseFont },
+                        grid: { drawOnChartArea: false },
+                        ticks: { color: c.tick, font: baseFont },
+                    },
+                },
+            },
+        });
+
+        // 若目前在 Tab 2 或 Tab 3 則同步更新
+        if (activeTab === 'fig6') renderFig6Tab(p, c, baseFont);
+        if (activeTab === 'sens') renderSensTab(p, c, baseFont);
+    }
+
+    function renderFig6Tab(p, c, baseFont) {
+        const v1 = fig6Mode === 'align55' ? 5.5 : 5.83;
+        const v2 = fig6Mode === 'align55' ? 5.5 : 5.77;
+        const v3 = fig6Mode === 'align55' ? 5.5 : 5.27;
+
+        const sP1 = simulate(p, { mode: 'P', kp: 1.0, vset: v1, useNoise: false });
+        const sP10 = simulate(p, { mode: 'P', kp: 10.0, vset: v2, useNoise: false });
+        const sI = simulate(p, { mode: 'I', ki: 0.25, vset: v3, useNoise: false });
+
+        if (charts.fig6) charts.fig6.destroy();
+        charts.fig6 = new Chart(el('chartFig6'), {
+            type: 'line',
+            data: {
+                labels: sP1.t,
+                datasets: [
+                    { label: `參考目標 v_set (${v1.toFixed(2)}V)`, data: sP1.vset, borderColor: c.ch1, borderDash: [6, 4], borderWidth: 1.8, pointRadius: 0 },
+                    { label: `P 控制 Kp=1 (v_set=${v1.toFixed(2)}V)`, data: sP1.vtach, borderColor: '#f87171', borderWidth: 2, pointRadius: 0 },
+                    { label: `P 控制 Kp=10 (v_set=${v2.toFixed(2)}V)`, data: sP10.vtach, borderColor: c.ch2, borderWidth: 2, pointRadius: 0 },
+                    { label: `I 控制 Ki=0.25 (v_set=${v3.toFixed(2)}V)`, data: sI.vtach, borderColor: c.current, borderWidth: 2.2, pointRadius: 0 },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: { legend: { labels: { color: c.tick, font: baseFont } } },
+                scales: {
+                    x: { title: { display: true, text: '時間 Time (s)', color: c.tick, font: baseFont }, grid: { color: c.grid }, ticks: { color: c.tick, maxTicksLimit: 13, font: baseFont } },
+                    y: { title: { display: true, text: 'v_tach (V) ≈ 轉速 (r/s)', color: c.tick, font: baseFont }, grid: { color: c.grid }, ticks: { color: c.tick, font: baseFont }, min: 0, suggestedMax: 6.5 },
+                },
+            },
+        });
+    }
+
+    function renderSensTab(p, c, baseFont) {
+        const { R, J, c: damp, k } = p;
+        const kpList = [], gainList = [], essList = [], tauList = [];
+        for (let kp = 0.2; kp <= 20.01; kp += 0.2) {
+            const g = (k * k * kp) / (R * damp + k * k + k * k * kp);
+            const ess = (1 - g) * 100;
+            const tau = (R * J) / (R * damp + k * k + k * k * kp);
+            kpList.push(kp.toFixed(1));
+            gainList.push(g);
+            essList.push(ess);
+            tauList.push(tau);
+        }
+
+        if (charts.sens) charts.sens.destroy();
+        charts.sens = new Chart(el('chartSens'), {
+            type: 'line',
+            data: {
+                labels: kpList,
+                datasets: [
+                    { label: '理論 DC Gain (趨近 1)', data: gainList, borderColor: c.ch2, borderWidth: 2.2, pointRadius: 0, yAxisID: 'yG' },
+                    { label: '穩態誤差 e_ss (%)', data: essList, borderColor: '#f87171', borderWidth: 2, borderDash: [5, 3], pointRadius: 0, yAxisID: 'yE' },
+                    { label: '閉迴路時間常數 τ (s)', data: tauList, borderColor: c.ch1, borderWidth: 1.8, pointRadius: 0, yAxisID: 'yG' },
+                ],
+            },
+            options: {
+                responsive: true,
+                maintainAspectRatio: false,
+                animation: false,
+                interaction: { mode: 'index', intersect: false },
+                plugins: {
+                    legend: { labels: { color: c.tick, font: baseFont } },
+                    tooltip: {
+                        callbacks: {
+                            title: items => `比例增益 Kp = ${items[0].label}` + (items[0].label === '1.0' ? ' ★ Fig. 6a' : items[0].label === '10.0' ? ' ★ Fig. 6b' : '')
+                        }
+                    }
+                },
+                scales: {
+                    x: { title: { display: true, text: '比例增益 Kp', color: c.tick, font: baseFont }, grid: { color: c.grid }, ticks: { color: c.tick, maxTicksLimit: 11, font: baseFont } },
+                    yG: { position: 'left', title: { display: true, text: 'DC Gain / 時間常數 τ (s)', color: c.ch2, font: baseFont }, grid: { color: c.grid }, ticks: { color: c.tick, font: baseFont }, min: 0 },
+                    yE: { position: 'right', title: { display: true, text: '穩態誤差 e_ss (%)', color: '#f87171', font: baseFont }, grid: { drawOnChartArea: false }, ticks: { color: c.tick, font: baseFont }, min: 0, max: 100 },
+                },
+            },
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // 7. 事件綁定：預設按鈕、主題切換、分頁、匯出 PNG/CSV
+    // ------------------------------------------------------------------
+    const PRESETS = {
+        p1:     { mode: 'P', vset: 5.83, kp: 1.0, ki: 0.25, kd: 0, useSat: true, antiWindup: false },
+        p10:    { mode: 'P', vset: 5.77, kp: 10.0, ki: 0.25, kd: 0, useSat: true, antiWindup: false },
+        i025:   { mode: 'I', vset: 5.27, kp: 1.0, ki: 0.25, kd: 0, useSat: true, antiWindup: false },
+        windup: { mode: 'I', vset: 5.50, kp: 1.0, ki: 3.00, kd: 0, useSat: true, antiWindup: false },
+        pi:     { mode: 'PI', vset: 5.50, kp: 2.5, ki: 1.00, kd: 0, useSat: true, antiWindup: true },
+        open:   { mode: 'OPEN', vset: 5.83, kp: 1.0, ki: 0.25, kd: 0, useSat: true, antiWindup: false },
+    };
+
+    document.querySelectorAll('.preset-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            const cfg = PRESETS[btn.dataset.preset];
+            el('ctrlMode').value = cfg.mode;
+            el('sl_vset').value = cfg.vset;
+            el('sl_kp').value = cfg.kp;
+            el('sl_ki').value = cfg.ki;
+            el('sl_kd').value = cfg.kd;
+            el('chk_sat').checked = cfg.useSat;
+            el('chk_antiWindup').checked = cfg.antiWindup;
+            renderAll();
+        });
+    });
+
+    // 所有輸入即時重新模擬
+    ['ctrlMode', 'sl_vset', 'sl_kp', 'sl_ki', 'sl_kd', 'chk_ignoreL', 'chk_overlayL0', 'chk_sat', 'chk_antiWindup', 'chk_noise', 'sl_R', 'sl_L', 'sl_J', 'sl_c', 'sl_k']
+        .forEach(id => el(id).addEventListener('input', renderAll));
+
+    el('btnResetMotor').addEventListener('click', () => {
+        el('sl_R').value = DEFAULT_MOTOR.R;
+        el('sl_L').value = DEFAULT_MOTOR.L_mH;
+        el('sl_J').value = DEFAULT_MOTOR.J;
+        el('sl_c').value = DEFAULT_MOTOR.c;
+        el('sl_k').value = DEFAULT_MOTOR.k;
+        renderAll();
+    });
+
+    // 主題切換
+    el('btnTheme').addEventListener('click', () => {
+        const html = document.documentElement;
+        html.classList.toggle('dark');
+        const darkNow = html.classList.contains('dark');
+        el('themeIcon').textContent = darkNow ? '☀️' : '🌙';
+        el('themeLabel').textContent = darkNow ? '切換淺色列印主題' : '切換示波器暗色主題';
+        renderAll();
+    });
+
+    // 行動裝置收合面板
+    el('btnTogglePanel').addEventListener('click', () => {
+        el('controlPanel').classList.toggle('hidden');
+    });
+
+    // 分頁切換
+    document.querySelectorAll('.tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+            activeTab = btn.dataset.tab;
+            document.querySelectorAll('.tab-btn').forEach(b => {
+                const active = b.dataset.tab === activeTab;
+                b.className = active
+                    ? 'tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-cyan-500 text-cyan-600 dark:text-cyan-400 whitespace-nowrap transition'
+                    : 'tab-btn px-3.5 py-2 text-xs sm:text-sm font-semibold border-b-2 border-transparent text-slate-500 hover:text-slate-800 dark:hover:text-slate-200 whitespace-nowrap transition';
+            });
+            document.querySelectorAll('.tab-pane').forEach(pane => pane.classList.add('hidden'));
+            el(`tab_${activeTab}`).classList.remove('hidden');
+            renderAll();
+        });
+    });
+
+    // Fig. 6 對齊切換
+    el('btnAlign55').addEventListener('click', () => {
+        fig6Mode = 'align55';
+        el('btnAlign55').className = 'px-2.5 py-1 rounded-md font-medium bg-white dark:bg-slate-700 shadow-sm';
+        el('btnAlignTable2').className = 'px-2.5 py-1 rounded-md font-medium text-slate-500 dark:text-slate-400';
+        renderAll();
+    });
+    el('btnAlignTable2').addEventListener('click', () => {
+        fig6Mode = 'table2';
+        el('btnAlignTable2').className = 'px-2.5 py-1 rounded-md font-medium bg-white dark:bg-slate-700 shadow-sm';
+        el('btnAlign55').className = 'px-2.5 py-1 rounded-md font-medium text-slate-500 dark:text-slate-400';
+        renderAll();
+    });
+
+    // 匯出當前圖表 PNG
+    el('btnExportPNG').addEventListener('click', () => {
+        const targetChart = activeTab === 'scope' ? charts.main : activeTab === 'fig6' ? charts.fig6 : charts.sens;
+        if (!targetChart) return;
+        const link = document.createElement('a');
+        link.download = `dc_motor_sim_${activeTab}.png`;
+        link.href = targetChart.toBase64Image('image/png', 1);
+        link.click();
+    });
+
+    // 匯出模擬數據 CSV
+    el('btnExportCSV').addEventListener('click', () => {
+        if (!lastSimResult) return;
+        const { sim } = lastSimResult;
+        const rows = ['time_s,v_set_V,v_tach_V,v_motor_V,current_A'];
+        for (let i = 0; i < sim.t.length; i++) {
+            rows.push(`${sim.t[i]},${sim.vset[i].toFixed(4)},${sim.vtach[i].toFixed(4)},${sim.vmotor[i].toFixed(4)},${sim.current[i].toFixed(4)}`);
+        }
+        const blob = new Blob([rows.join('\n')], { type: 'text/csv;charset=utf-8;' });
+        const url = URL.createObjectURL(blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = 'dc_motor_simulation_data.csv';
+        link.click();
+        URL.revokeObjectURL(url);
+    });
+
+    // 初始化
+    window.addEventListener('DOMContentLoaded', renderAll);
+})();
+</script>
+</body>
+</html>
